@@ -1,0 +1,98 @@
+---
+title: "Statistics 1 - Home Assignment 1"
+author: "Group 1: Gradev, Hartai, Pemsel"
+format: pdf
+editor: visual
+---
+
+## Exercise 3
+
+Create a 5 x 3 matrix X with elements drawn randomly from the uniform distribution on $[0,1]$
+
+```{r}
+X <- matrix(runif(5*3), nrow = 5)
+```
+
+(a) Calculate $H = X(X^tX)^{−1}X^t$and the eigenvalues and eigenvectors of H
+
+```{r}
+# Straight-forward implementation
+H_a <- X %*% solve(t(X) %*% X) %*% t(X)
+
+# Taking into account the discussion from the lecture
+H_b <- X %*% solve(crossprod(X), t(X))
+
+# We can see the biggest difference between corresponding elements obtained
+# from the two approaches
+max(abs(H_a - H_b))
+
+# We will use eigen() to compute the eigenvalues and eigenvectors
+H_eigenvalues  <- eigen(H_b)$values
+H_eigenvectors <- eigen(H_b)$vectors
+```
+
+(b) Calculate the trace of H and compare with the sum of the eigenvalues
+
+```{r}
+trace_H         <- sum(diag(H_b))
+sum_eigenvalues <- sum(H_eigenvalues)
+
+cat("Trace =", trace_H,
+    "\nSum of eigenvalues =", sum_eigenvalues)
+
+# We can see they are equal
+```
+
+(c) Calculate the determinant of H, and compare with the product of the eigenvalues
+
+```{r}
+det_H <- det(H_b)
+prod_eigenvalues <- prod(H_eigenvalues)
+
+cat("det(H) =", det_H,
+    "\nProd of eigenvalues =", prod_eigenvalues)
+
+# We can see both are essentially 0
+```
+
+(d) Verify that the columns of X are eigenvectors of H. What are the corresponding eigenvalues?
+
+Start by multiplying $H$ by $X$ from the right: 
+
+$$
+\begin{aligned}
+HX &= X(X^t X)^{-1}X^t X \\
+   &= X(X^t X)^{-1}(X^t X) \\
+   &= XI \\
+   &= X
+\end{aligned}
+$$
+
+Let $x_j$ be the $j$-th column of X. We can write $x_j = X e_j$, where $e_j = (0, \dots, 1, \dots, 0)$ is the $j$-th unit vector. Then 
+
+$$
+\begin{aligned}
+Hx_j &= HXe_j \\
+     &= Xe_j \\
+     &= x_j \\
+     &= 1 \cdot x_j
+\end{aligned}
+$$
+
+which is exactly the definition of an eigenvalue $Hv = \lambda v$ with $v = x_j$ and $\lambda = 1$.
+
+Since X has full rank (from $X$ invertible) no column of $X$ is zero vector, so each $x_j$ is valid eigenvector. \square
+
+In `R` we will first verify that $HX=X$, then show that $\lambda_j = 1$ using the Rayleigh quotient:
+
+$$
+\lambda_j = \frac{x_j^t H x_j}{x_j^t x_j}
+$$
+
+```{r}
+# Verify H X = X, i.e. H x_j = 1 * x_j for every column
+all.equal(H_b %*% X, X) 
+
+# Show lambda_j = 1 for all j
+colSums(H_b %*% X * X) / colSums(X * X)
+```
