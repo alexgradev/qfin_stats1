@@ -96,3 +96,133 @@ all.equal(H_b %*% X, X)
 # Show lambda_j = 1 for all j
 colSums(H_b %*% X * X) / colSums(X * X)
 ```
+
+
+## Exercise 4
+
+Obtain the $6 \times 6$ Hilbert matrix, and compute its eigenvalues and eigenvectors. Compute the inverse of the matrix. Is there a relation between the eigenvalues of the inverse and the eigenvalues of the original matrix? Is there supposed to be a relationship?
+
+```{r}
+# Generate the Hilbert matrix
+H <- 1 / (outer(1:6, 1:6,`+`) - 1)
+print(H)
+
+# Eigendecomposition of H
+(H_eigenvalues  <- eigen(H)$values)
+(H_eigenvectors <- eigen(H)$vectors)
+
+# Inverse of H and eigendecomposition
+(H_inv <- solve(H))
+(H_inv_eigenvalues <- eigen(H_inv)$values)
+```
+
+The following relationship between the eigenvalues of a matrix $H$ and the eigenvalues of $H^{-1}$ can be shown to hold for any symmetric matrix. By Spectral theorem, there exists a matrix $D = \text{diag}(\lambda_1, \dots, \lambda_n) \in \mathbb{R}^{n \times n}$ and orthogonal matrix $T = (v_1, \dots, v_n) \in \mathbb{R}^{n \times n}$ ($T^{-1} = T^t$), where $\lambda_1, \dots, \lambda_n$ are the eigenvalues of $H$ and $v_1, \dots, v_n$ are the corresponding eigenvectors, such that
+$$
+H = TDT^t
+$$
+
+Then, for the inverse $H^-1$ we obtain
+$$
+\begin{aligned}
+H^{-1} &= (TDT^t)^{-1} \\
+       &= (T^t)^{-1}D^{-1}T^{-1} \\
+       &= TD^{-1}T^t
+\end{aligned}
+$$
+
+Multiplying from the right, we get
+$$
+H^{-1} T = TD^{-1}
+$$
+
+$$
+(H^{-1}v_1, \dots, H^{-1}v_n) = (\lambda_1^{-1}v_1, \lambda_n^{-1}v_n)
+$$
+
+Hence, if we denote the eigenvalues of $H^{-1}$ by $\delta_1, \dots, \delta_n$, we obtain
+$$
+\delta_i = \frac{1}{\lambda_i}
+$$
+
+```{r}
+# eigen() returns the values in descending order, hence
+# reverse the order after taking the reciprocal 
+all.equal(H_eigenvalues, rev(1 / H_inv_eigenvalues))
+```
+
+
+## Exercise 11
+
+Show that an $n \times n$ matrix $A$ has rank one if and only if there are non-zero $n$-vectors $u$ and $v$ such that $A= uv′$.
+
+The claim we want to prove is 
+$$
+\text{rank}(A) = 1 \iff \exists u,v \in \mathbb{R}^n: A=uv^t
+$$
+
+"$\Rightarrow$"
+
+Let $A \in \mathbb{R}^{n \times n}$ such that $rank(A) = 1$.
+
+By rank-nullity theorem we have $dim(im(A)) = 1$. Then the column space has a basis of a single vector. Denote it by $u \in \mathbb{R}^n$, i.e.
+$$
+\text{im}(A) = \text{span}(u)
+$$
+
+Let $a_1, \dots, a_n$ denote the columns of A. Each $a_i \in im(A)$. Hence, there exists a scalar $v_i$ such that
+$$
+a_i = v_i u
+$$
+Define $v = (v_1, \dots, v_n)$. We get
+$$
+\begin{aligned}
+A &= (a_1, \dots, a_n) \\
+  &= (v_1u, \dots, v_n u) \\
+  &= uv^t
+\end{aligned}
+$$
+
+"$\Leftarrow$"
+
+Let $u,v \in \mathbb{R}^n$ with $u \neq 0, v \neq 0$ such that
+$$
+\begin{aligned}
+A &= uv^t \\
+  &= (v_1u, \dots v_nu)
+\end{aligned}
+$$
+
+For any $x \in \mathbb{R}^n$ we get
+$$
+\begin{aligned}
+Ax &= uv^tx \\
+  &= u(v^tx)
+\end{aligned}
+$$
+
+$v^tx$ is a scalar. Hence $Ax \in span(u)$. Then $im(A) \in span(u)$.
+
+Moreover
+$$
+\begin{aligned}
+Av &= uv^tv \\
+  &= ||v||^2 u
+\end{aligned}
+$$
+
+Dividing by the inner produt of $v$, we get
+$$
+\begin{aligned}
+u = A\frac{v}{||v||^2} \in \text{im}(A)
+\end{aligned}
+$$
+By rank-nullity theorem follows
+$$
+\begin{aligned}
+\text{rank}(A) &= \text{dim}(\text{im}(A)) \\
+        &= \text{dim(span}(n)) \\
+        &= 1 
+\end{aligned}
+$$
+\hfill $\square$
+

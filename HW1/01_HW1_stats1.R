@@ -52,3 +52,26 @@ all.equal(H_b %*% X, X)
 
 # Show lambda_j = 1 for all j
 colSums(H_b %*% X * X) / colSums(X * X)
+
+
+# Task 4 ------------------------------------------------------------------
+
+# Generate the Hilbert matrix
+H <- 1 / (outer(1:6, 1:6,`+`) - 1)
+
+# Eigendecomposition of H
+H_eigenvalues  <- eigen(H)$values
+H_eigenvectors <- eigen(H)$vectors
+
+# Inverse of H and eigendecomposition
+H_inv <- solve(H)
+H_inv_eigenvalues <- eigen(H_inv)$values
+
+# eigen() returns the values in descending order, hence
+# reverse the order after taking the reciprocal 
+all.equal(H_eigenvalues, rev(1 / H_inv_eigenvalues))
+
+
+# Task 11 -----------------------------------------------------------------
+
+
