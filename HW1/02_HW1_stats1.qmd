@@ -5,6 +5,147 @@ format: pdf
 editor: visual
 ---
 
+## Exercise 2
+
+Let $(x_1, x_2, x_3, x_4, x_5, x_6) = (10, 11, 12, 13, 14, 15)$. Find the coefficients of the quintic polynomial $p(x)$ for which
+$$(p(x_1), p(x_2), p(x_3), p(x_4), p(x_5), p(x_6)) = (25, 16, 26, 19, 21, 20).$$
+
+*Hint:* the quintic polynomial $p(x) = a_1 + a_2 x + a_3 x^2 + a_4 x^3 + a_5 x^4 + a_6 x^5$ can be viewed as the matrix product of the row vector $[1, x, x^2, x^3, x^4, x^5]$ with the column vector $[a_1, a_2, a_3, a_4, a_5, a_6]'$. Work out the matrix version of this to give $[p(x_1), p(x_2), p(x_3), p(x_4), p(x_5), p(x_6)]'$.
+
+To express the evaluation of the quintic polynomial $p(x) = a_1 + a_2 x + a_3 x^2 + a_4 x^3 + a_5 x^4 + a_6 x^5$ at the given points $(x_1, \dots, x_6) = (10, 11, 12, 13, 14, 15)$ as a matrix product, we set up a linear system using a Vandermonde matrix.
+
+***\[E1\]Explanation Vandermnode Matrix:***
+
+*\
+A Vandermonde matrix is a specific type of matrix where the elements in each row (or column) form a geometric progression.*
+
+*Given a set of distinct numbers* $x_1, x_2, \dots, x_m$*, a typical* $m \times n$ *Vandermonde matrix is constructed by raising each number to sequentially increasing powers, starting from zero:*
+
+$$
+V = \begin{bmatrix} 1 & x_1 & x_1^2 & \dots & x_1^{n-1} \\ 1 & x_2 & x_2^2 & \dots & x_2^{n-1} \\ \vdots & \vdots & \vdots & \ddots & \vdots \\ 1 & x_m & x_m^2 & \dots & x_m^{n-1} \end{bmatrix}
+$$
+
+**\[E1\]**
+
+Following the problem's hint, evaluating $p(x)$ at each $x_i$ equates to the dot product of the row vector $[1, x_i, x_i^2, x_i^3, x_i^4, x_i^5]$ and the coefficient column vector $\mathbf{a} = [a_1, a_2, a_3, a_4, a_5, a_6]'$. Stacking these rows for all six coordinates yields the matrix equation $V\mathbf{a} = \mathbf{y}$:
+
+$$
+\begin{bmatrix} 1 & 10 & 10^2 & 10^3 & 10^4 & 10^5 \\ 1 & 11 & 11^2 & 11^3 & 11^4 & 11^5 \\ 1 & 12 & 12^2 & 12^3 & 12^4 & 12^5 \\ 1 & 13 & 13^2 & 13^3 & 13^4 & 13^5 \\ 1 & 14 & 14^2 & 14^3 & 14^4 & 14^5 \\ 1 & 15 & 15^2 & 15^3 & 15^4 & 15^5 \end{bmatrix} \begin{bmatrix} a_1 \\ a_2 \\ a_3 \\ a_4 \\ a_5 \\ a_6 \end{bmatrix} = \begin{bmatrix} 25 \\ 16 \\ 26 \\ 19 \\ 21 \\ 20 \end{bmatrix}
+$$
+
+While you could theoretically solve for $\mathbf{a}$ by inverting this $6 \times 6$ matrix via Gaussian elimination (or computationally in R), Vandermonde matrices become notoriously ill-conditioned at higher degrees. Because the given $x$-values are evenly spaced with a step size of $h = 1$, we can bypass matrix inversion entirely and derive the exact coefficients algebraically using **Newton's Forward Divided Difference Formula**.
+
+**\[E2\]**
+
+**The Forward Difference Formula (For Evenly Spaced Points)**
+
+Given a set of points $(x_0, y_0), (x_1, y_1), \dots, (x_n, y_n)$ where $x_{i+1} - x_i = h$, the polynomial is expressed as:
+
+$$
+p(t) = y_0 + \Delta y_0 t + \frac{\Delta^2 y_0}{2!} t(t-1) + \frac{\Delta^3 y_0}{3!} t(t-1)(t-2) + \dots + \frac{\Delta^n y_0}{n!} t(t-1)\cdots(t-n+1)
+$$
+
+**Breaking down the components:**
+
+- $t$ **(The continuous index):** $t = \frac{x - x_0}{h}$. This transforms the $x$-axis so that your starting point $x_0$ becomes $t=0$, $x_1$ becomes $t=1$, and so on. In your problem, $h=1$ and $x_0 = 10$, so $t = x - 10$.
+
+- $\Delta^k y_0$ **(The forward differences):** These act as the discrete "derivatives."
+
+  - The first difference is the slope between consecutive points: $\Delta y_i = y_{i+1} - y_i$.
+
+  - The second difference is the rate of change of the slope: $\Delta^2 y_i = \Delta y_{i+1} - \Delta y_i$.
+
+  - We use the *leading* differences at the very first point ($y_0, \Delta y_0, \Delta^2 y_0, \dots$) as the coefficients in the formula.
+
+- $t(t-1)(t-2)\dots$ **(Falling factorials):** These replace the standard $(x-a)^k$ terms you would see in a Taylor series. They ensure that each new term in the series equals zero at the previous data points, preventing new additions from breaking the interpolation of earlier points.
+
+**\[E2\]**
+
+**Step 1: Compute the Forward Differences** Let $y_i$ denote the sequence of values $25, 16, 26, 19, 21, 20$. We recursively compute the forward differences $\Delta^k$:
+
+- $y_i$: $25, 16, 26, 19, 21, 20$
+
+- $\Delta^1$: $(16-25) = -9,\; 10,\; -7,\; 2,\; -1$
+
+- $\Delta^2$: $(10 - (-9)) = 19,\; -17,\; 9,\; -3$
+
+- $\Delta^3$: $(-17 - 19) = -36,\; 26,\; -12$
+
+- $\Delta^4$: $(26 - (-36)) = 62,\; -38$
+
+- $\Delta^5$: $(-38 - 62) = -100$
+
+The leading differences at the initial node $x_1 = 10$ are:$\Delta^0 = 25$, $\Delta^1 = -9$, $\Delta^2 = 19$, $\Delta^3 = -36$, $\Delta^4 = 62$, $\Delta^5 = -100$. (Just the First number of each Sequence)
+
+Because the points are evenly spaced by a distance of $h$, we can Introduce the substitution:
+
+$$
+t = \frac{x-x0}{h}
+$$**Step 2: Construct the Difference Polynomial** Introduce a substituted variable $t = \frac{x - x_1}{h} = x - 10$. (x1 instead of x0 because we start with x1) Newton's formula states:
+
+$$
+p(t) = \sum_{k=0}^{5} \frac{\Delta^k}{k!} t(t-1)\cdots(t-k+1)
+$$
+
+Substituting our leading differences and simplifying the factorials ($2!, 3!, 4!, 5!$):
+
+$$
+p(t) = 25 - 9t + \frac{19}{2}t(t-1) - 6t(t-1)(t-2) + \frac{31}{12}t(t-1)(t-2)(t-3) - \frac{5}{6}t(t-1)(t-2)(t-3)(t-4)
+$$
+
+**Step 3: Expand the Polynomial in terms of** $t$ Expanding the falling factorial products into standard polynomial form:
+
+- $t(t-1) = t^2 - t$
+
+- $t(t-1)(t-2) = t^3 - 3t^2 + 2t$
+
+- $t(t-1)(t-2)(t-3) = t^4 - 6t^3 + 11t^2 - 6t$
+
+- $t(t-1)(t-2)(t-3)(t-4) = t^5 - 10t^4 + 35t^3 - 50t^2 + 24t$
+
+Collecting the coefficients for each power of $t$:
+
+- $t^5$: $-\frac{5}{6}$
+
+- $t^4$: $\frac{31}{12} - \frac{5}{6}(-10) = \frac{31}{12} + \frac{100}{12} = \frac{131}{12}$
+
+- $t^3$: $-6 + \frac{31}{12}(-6) - \frac{5}{6}(35) = -\frac{72}{12} - \frac{186}{12} - \frac{350}{12} = -\frac{608}{12} = -\frac{152}{3}$
+
+- $t^2$: $\frac{19}{2} - 6(-3) + \frac{31}{12}(11) - \frac{5}{6}(-50) = \frac{114}{12} + \frac{216}{12} + \frac{341}{12} + \frac{500}{12} = \frac{1171}{12}$
+
+- $t^1$: $-9 + \frac{19}{2}(-1) - 6(2) + \frac{31}{12}(-6) - \frac{5}{6}(24) = -9 - \frac{19}{2} - 12 - \frac{31}{2} - 20 = -66$
+
+- $t^0$: $25$
+
+This yields $p(t) = -\frac{5}{6}t^5 + \frac{131}{12}t^4 - \frac{152}{3}t^3 + \frac{1171}{12}t^2 - 66t + 25$.
+
+**Step 4: Shift Back to** $x$ **Space** To find the final coefficients $a_i$, substitute $t = x - 10$ back into $p(t)$:
+
+$$
+p(x) = -\frac{5}{6}(x-10)^5 + \frac{131}{12}(x-10)^4 - \frac{152}{3}(x-10)^3 + \frac{1171}{12}(x-10)^2 - 66(x-10) + 25
+$$
+
+Expanding the binomials $(x-10)^k$ and gathering the final terms $a_k x^k$:
+
+- $a_6 (x^5)$: $-\frac{5}{6}$
+
+- $a_5 (x^4)$: $-\frac{5}{6}(-50) + \frac{131}{12}(1) = \frac{631}{12}$
+
+- $a_4 (x^3)$: $-\frac{5}{6}(1000) + \frac{131}{12}(-40) - \frac{152}{3}(1) = -\frac{3962}{3}$
+
+- $a_3 (x^2)$: $-\frac{5}{6}(-10000) + \frac{131}{12}(600) - \frac{152}{3}(-30) + \frac{1171}{12}(1) = \frac{198011}{12}$
+
+- $a_2 (x^1)$: $-\frac{5}{6}(50000) + \frac{131}{12}(-4000) - \frac{152}{3}(300) - 20\left(\frac{1171}{12}\right) - 66 = -102551$
+
+- $a_1 (x^0)$: $-\frac{5}{6}(-100000) + \frac{131}{12}(10000) - \frac{152}{3}(-1000) + \frac{1171}{12}(100) - 66(-10) + 25 = 253610$
+
+The final coefficient column vector mapping $[1, x, x^2, x^3, x^4, x^5]$ to $p(x)$ is:
+
+$$
+\mathbf{a} = \begin{bmatrix} a_1 \\ a_2 \\ a_3 \\ a_4 \\ a_5 \\ a_6 \end{bmatrix} = \begin{bmatrix} 253610 \\  -102551 \\  \frac{198011}{12} \\  -\frac{3962}{3} \\  \frac{631}{12} \\  -\frac{5}{6} \end{bmatrix}
+$$
+
+
 ## Exercise 3
 
 Create a 5 x 3 matrix X with elements drawn randomly from the uniform distribution on $[0,1]$
@@ -151,6 +292,148 @@ all.equal(H_eigenvalues, rev(1 / H_inv_eigenvalues))
 ```
 
 
+## Exercise 5
+
+Consider the following *circulant* matrix:
+
+$$
+P = \begin{bmatrix}
+0.1 & 0.2 & 0.3 & 0.4 \\
+0.4 & 0.1 & 0.2 & 0.3 \\
+0.3 & 0.4 & 0.1 & 0.2 \\
+0.2 & 0.3 & 0.4 & 0.1
+\end{bmatrix}
+$$
+
+(a) $P$ is an example of a stochastic matrix. Verify that the row sums add to one.
+
+A matrix is considered right stochastic (or simply a stochastic matrix) if all of its entries are non-negative and every row sums to exactly 1. Summing the rows of $P$:
+
+- **Row 1:** $0.1 + 0.2 + 0.3 + 0.4 = 1.0$
+
+- **Row 2:** $0.4 + 0.1 + 0.2 + 0.3 = 1.0$
+
+- **Row 3:** $0.3 + 0.4 + 0.1 + 0.2 = 1.0$
+
+- **Row 4:** $0.2 + 0.3 + 0.4 + 0.1 = 1.0$
+
+This confirms $P$ is a valid transition matrix for a Markov chain.
+
+(b) Compute $P^n$ for $n = 2, 3, 5, 10$. Is a pattern emerging?
+
+Because $P$ is a circulant matrix*(A circulant matrix is a square matrix where every row is exactly the row above it, shifted one position to the right, with the final element wrapping around to the first position.)*, any power of $P$ will also be circulant. This means we only need to compute the first row of each iteration; the subsequent rows are generated by simply shifting the elements to the right.
+
+**Computing** $P^2$ **(**$P \times P$**)** Taking the dot product of Row 1 with each column of $P$:
+
+- $c_1 = (0.1 \times 0.1) + (0.2 \times 0.4) + (0.3 \times 0.3) + (0.4 \times 0.2) = 0.26$
+
+- $c_2 = (0.1 \times 0.2) + (0.2 \times 0.1) + (0.3 \times 0.4) + (0.4 \times 0.3) = 0.28$
+
+- $c_3 = (0.1 \times 0.3) + (0.2 \times 0.2) + (0.3 \times 0.1) + (0.4 \times 0.4) = 0.26$
+
+- $c_4 = (0.1 \times 0.4) + (0.2 \times 0.3) + (0.3 \times 0.2) + (0.4 \times 0.1) = 0.20$
+
+Shifting this row downwards yields $P^2$:
+
+$$
+P^2 = \begin{bmatrix} 0.26 & 0.28 & 0.26 & 0.20 \\ 0.20 & 0.26 & 0.28 & 0.26 \\ 0.26 & 0.20 & 0.26 & 0.28 \\ 0.28 & 0.26 & 0.20 & 0.26 \end{bmatrix}
+$$
+
+**Computing** $P^3$ **(**$P^2 \times P$**)** Applying the same matrix multiplication for the first row of $P^2$ against $P$:
+
+$$
+P^3 = \begin{bmatrix} 0.256 & 0.244 & 0.240 & 0.260 \\ 0.260 & 0.256 & 0.244 & 0.240 \\ 0.240 & 0.260 & 0.256 & 0.244 \\ 0.244 & 0.240 & 0.260 & 0.256 \end{bmatrix}
+$$
+
+**Computing** $P^5$ **(**$P^3 \times P^2$**)**
+
+$$
+P^5 = \begin{bmatrix} 0.25056 & 0.25072 & 0.24928 & 0.24944 \\ 0.24944 & 0.25056 & 0.25072 & 0.24928 \\ 0.24928 & 0.24944 & 0.25056 & 0.25072 \\ 0.25072 & 0.24928 & 0.24944 & 0.25056 \end{bmatrix}
+$$
+
+**Computing** $P^{10}$ **(**$P^5 \times P^5$**)** Squaring $P^5$ brings the values even closer together. Rounding to five decimal places:
+
+$$
+P^{10} \approx \begin{bmatrix} 0.25000 & 0.25000 & 0.25000 & 0.25000 \\ 0.25000 & 0.25000 & 0.25000 & 0.25000 \\ 0.25000 & 0.25000 & 0.25000 & 0.25000 \\ 0.25000 & 0.25000 & 0.25000 & 0.25000 \end{bmatrix}
+$$
+
+**The Emerging Pattern** As $n \to \infty$, the matrix $P^n$ converges to a uniform state where every single element is exactly $0.25$ (or $1/4$). The variance between the states completely dampens out.
+
+
+(c) Find a non-negative vector $x$ whose elements sum to one and which satisfies $P'x = x$. Do you see any connection between $P^{10}$ and $x$?
+
+We must find a vector $x$ such that elements sum to 1, and $P'x = x$. (Note: $P'$ is the transpose of $P$).
+
+To solve $(P' - I)x = 0$, we can rely on a structural property of $P$. Notice that not only do the *rows* of $P$ sum to 1, but the *columns* of $P$ also sum to 1:$0.1 + 0.4 + 0.3 + 0.2 = 1.0$
+
+A matrix where both rows and columns sum to 1 is called a **doubly stochastic** matrix. Because the column sums of $P$ are 1, it directly follows that the *row sums* of its transpose $P'$ are 1.
+
+If all rows of $P'$ sum to 1, then multiplying $P'$ by a vector of all ones $\mathbf{1} = [1, 1, 1, 1]'$ perfectly returns $\mathbf{1}$. Therefore, $\mathbf{1}$ is an eigenvector of $P'$ for the eigenvalue $\lambda = 1$.
+
+However, the problem restricts us: the elements of $x$ must sum to 1. We simply scale the uniform vector by $1/4$ to satisfy this boundary condition:
+
+$$
+x = \begin{bmatrix} 0.25 \\ 0.25 \\ 0.25 \\ 0.25 \end{bmatrix}
+$$
+
+**The Connection Between** $P^{10}$ **and** $x$ The equation $P'x = x$ is mathematically equivalent to $x'P = x'$. In probability theory, this makes $x$ the **stationary distribution** of the Markov chain.
+
+The connection is direct: as $n$ increases, $P^n$ represents the $n$-step transition probabilities. Because $P$ is a regular, doubly stochastic matrix, any initial state will eventually converge to this stationary equilibrium. Therefore, the rows of $P^{10}$ have stabilized to become identical to the transpose of the steady-state vector $x$.
+
+
+## Exercise 10
+
+Prove that the matrix
+
+$$
+A = \begin{bmatrix} 0 & 1 \\ 1 & 0 \end{bmatrix}
+$$
+
+has no LU factorization, i.e., that there are no lower triangular matrix $L$ and upper triangular matrix $U$ such that $A = LU$.
+
+To prove that the matrix $A = \begin{bmatrix} 0 & 1 \\ 1 & 0 \end{bmatrix}$ has no LU factorization, we can set up the general definitions for a lower triangular matrix $L$ and an upper triangular matrix $U$, and demonstrate algebraically that their product can never equal $A$.
+
+Let $L$ and $U$ be defined as arbitrary $2 \times 2$ triangular matrices:
+
+$$
+L = \begin{bmatrix} l_{11} & 0 \\ l_{21} & l_{22} \end{bmatrix}, \quad U = \begin{bmatrix} u_{11} & u_{12} \\ 0 & u_{22} \end{bmatrix}
+$$
+
+**Step 1: Compute the theoretical product** $LU$
+
+$$
+LU = \begin{bmatrix} l_{11} & 0 \\ l_{21} & l_{22} \end{bmatrix} \begin{bmatrix} u_{11} & u_{12} \\ 0 & u_{22} \end{bmatrix} = \begin{bmatrix} l_{11}u_{11} & l_{11}u_{12} \\ l_{21}u_{11} & l_{21}u_{12} + l_{22}u_{22} \end{bmatrix}
+$$
+
+**Step 2: Equate** $LU$ **to matrix** $A$ For $A = LU$ to hold true, every corresponding element in the matrices must be equal:
+
+$$
+\begin{bmatrix} l_{11}u_{11} & l_{11}u_{12} \\ l_{21}u_{11} & l_{21}u_{12} + l_{22}u_{22} \end{bmatrix} = \begin{bmatrix} 0 & 1 \\ 1 & 0 \end{bmatrix}
+$$
+
+This yields a system of four equations:
+
+1.  $l_{11}u_{11} = 0$
+
+2.  $l_{11}u_{12} = 1$
+
+3.  $l_{21}u_{11} = 1$
+
+4.  $l_{21}u_{12} + l_{22}u_{22} = 0$
+
+**Step 3: Derive the logical contradiction** Let's analyze Equation 1: $l_{11}u_{11} = 0$. For this product to be zero, at least one of the individual factors must be zero. This gives us two possible boundary cases to verify:
+
+- **Case 1: Assume** $l_{11} = 0$**.** Substitute this into Equation 2: $(0)u_{12} = 1 \implies 0 = 1$. This is a mathematical contradiction.
+
+- **Case 2: Assume** $u_{11} = 0$**.** Substitute this into Equation 3: $l_{21}(0) = 1 \implies 0 = 1$. This is also a contradiction.
+
+Because both possible pathways from the very first pivot element lead to a fundamental contradiction ($0 = 1$), the system of equations has no solution. Therefore, it is impossible to find any matrices $L$ and $U$ that satisfy $A = LU$.
+
+**The Conceptual Intuition: Why does this fail?** From a theoretical linear algebra standpoint, a square matrix has a strict LU factorization if and only if all of its **leading principal minors** are non-zero.
+
+The leading principal minors are the determinants of the upper-left $k \times k$ submatrices. For matrix $A$, the first leading principal minor ($1 \times 1$ submatrix) is simply the top-left element itself: $\det([0]) = 0$.
+
+
 ## Exercise 11
 
 Show that an $n \times n$ matrix $A$ has rank one if and only if there are non-zero $n$-vectors $u$ and $v$ such that $A= uv′$.
@@ -225,4 +508,407 @@ $$
 \end{aligned}
 $$
 \hfill $\square$
+
+
+## Exercise 12
+
+An $n \times n$ matrix $A$ is said to be *elementary* if it differs from the identity matrix by a matrix of rank one, i.e., if $A = I - uv'$ for some non-zero $n$-vectors $u$ and $v$.
+
+(a) If $A$ is elementary, what condition on $u$ and $v$ ensures that $A$ is non-singular?
+
+We start by finding when $A$ is singular, i.e. not invertible. 
+
+Suppose $v^tu = 1$. Multiplying $A$ bu $u$ gives 
+$$
+\begin{aligned}
+Au &= (I - uv^t)u \\
+   &= u - u(v^tu) \\
+   &= u-u \\
+   &= \vec{0}
+\end{aligned}
+$$
+
+Since by definition $u \neq \vec{0}$, we have $\text{ker}(A) \neq {\vec{0}}$. Consequently, A is not injective, so $\text{rank}(A) < n$. Hence $A$ not invertible.
+
+Therefore, if $v^tu \neq 1$, A is non-singular.
+
+(b) If $A$ is elementary and non-singular, prove that $A^{-1}$ is also elementary by showing that $A^{-1} = I - \sigma uv'$ for some scalar $\sigma$. What is the specific value of $\sigma$, in terms of $u$ and $v$?
+
+Let $A = I - uv^t$ be elementary and denote $A^{-1} = I - \sigma u v^t$. We want to show $AA^{-1} = I$. 
+
+$$
+\begin{aligned}
+AA^{-1} &= (I - uv^t) (I - \sigma uv^t) \\
+   &= I - \sigma u v^t - u v^t + \sigma(v^tu)uv^t \qquad \text{Note: }uv^t uv^t = u(v^tu)v^t = (v^tu)uv^t\\
+   &= I - (\sigma + 1 - \sigma v^t u) \\
+   &= I - (1 + \sigma(1 - v^t u))uv^t
+\end{aligned}
+$$
+
+Since $u,v$ are both non-zero vectors, $uv^t \neq 0$. Thus, $AA^{-1} = I$ holds when
+$$
+1 + \sigma (1 - v^t u) = 0
+$$
+
+Solving for $\sigma$, we get
+$$
+\sigma = \frac{1}{v^tu - 1}
+$$
+Moreover, since $v^tu \neq 1$, $\sigma$ is a well-defined non-zero scalar.
+
+Thus, $\sigma u, v$ are both non-zero $n$-vectors. By definition, it follows that $A^{-1}$ is an elementary matrix.
+
+(c) Are elementary elimination matrices elementary? If so, what are $u$, $v$ and $\sigma$ in this case?
+
+An elementary elimination matrix $M_k$, used in Gaussian elimination, is a matrix that turns the entries below position $k$ in column $k$ to zero and it can be written in the form
+
+$$
+M_k = I - m e_k^t
+$$
+where $m = (0, \dots, 0, m_{k+1}, \dots, m_n)^t$ with $m_i = a_{i,k} / a_{k,k}$ for $i > k$ and $e_k$ is the $k$-th unit vector. 
+
+Following the $A = I - uv^t$ definition of elementary matrix, we get
+$$
+u = m \qquad \text{and} \qquad v = e_k
+$$
+Both are non-zero (assuming at least one multiplier is non-zero, otherwise $M_k = I$ and there is nothing to eliminate). Then the matrix $me_k^t$ has rank one. It follows that $M_k$ is elementary.
+
+We calculate
+$$
+v^tu = e^t_k m = m_k = 0
+$$
+
+Since $m$ has zeros in positions $1, \dots, k$. Then we calculate $\sigma$ as
+$$
+\sigma = \frac{1}{v^tu - 1} = \frac{1}{0-1} = -1
+$$
+We conclude that elementary elimination matrices are elementary.
+
+## Exercise 13
+
+Prove the Sherman-Morrison formula
+
+$$
+(A - uv')^{-1} = A^{-1} + A^{-1}u(1 - v'A^{-1}u)^{-1}v'A^{-1}.
+$$
+
+*Hint:* Multiply both sides by $A - uv'$.
+
+To break down the Sherman-Morrison proof into its fundamental algebraic operations, we must meticulously track how the matrix dimensions dictate commutativity. The goal is to prove that multiplying the original matrix by its proposed inverse yields the identity matrix $I$.
+
+Let $X = A^{-1} + A^{-1}u(1 - v'A^{-1}u)^{-1}v'A^{-1}$. We evaluate $(A - uv')X$.
+
+**Step 1: The Matrix "FOIL" Expansion** We distribute the two terms of $(A - uv')$ across the two terms of $X$:
+
+1.  **First term by First term:** $A \cdot A^{-1}$
+
+2.  **First term by Second term:** $A \cdot \left( A^{-1}u(1 - v'A^{-1}u)^{-1}v'A^{-1} \right)$
+
+3.  **Second term by First term:** $-uv' \cdot A^{-1}$
+
+4.  **Second term by Second term:** $-uv' \cdot \left( A^{-1}u(1 - v'A^{-1}u)^{-1}v'A^{-1} \right)$
+
+**Step 2: Simplifying the Individual Products** Because matrix multiplication is associative, we can drop the parentheses and resolve adjacent matrix-inverse pairs.
+
+- **Product 1:** $A A^{-1} = I$
+
+- **Product 2:** The leading $A A^{-1}$ becomes $I$. Since $I \cdot u = u$, this reduces to:$+ u(1 - v'A^{-1}u)^{-1}v'A^{-1}$
+
+- **Product 3:** This remains $-uv'A^{-1}$
+
+- **Product 4:** This string combines directly:$- uv'A^{-1}u(1 - v'A^{-1}u)^{-1}v'A^{-1}$
+
+**Step 3: Reassembling the Full Equation** Putting the four simplified products back together gives:
+
+$$
+I + u(1 - v'A^{-1}u)^{-1}v'A^{-1} - uv'A^{-1} - uv'A^{-1}u(1 - v'A^{-1}u)^{-1}v'A^{-1}
+$$
+
+Let's rearrange the terms slightly, moving Product 3 toward the front so the complex Products 2 and 4 sit side-by-side:
+
+$$
+= I - uv'A^{-1} + \underbrace{u(1 - v'A^{-1}u)^{-1}v'A^{-1}}_{\text{Product 2}} - \underbrace{uv'A^{-1}u(1 - v'A^{-1}u)^{-1}v'A^{-1}}_{\text{Product 4}}
+$$
+
+**Step 4: Dimensional Analysis of the Middle Scalar** Look specifically at the cluster of terms $v'A^{-1}u$ sitting in the middle of Product 4. Let's trace the matrix dimensions:
+
+- $v'$ is a $(1 \times n)$ row vector.
+
+- $A^{-1}$ is an $(n \times n)$ square matrix.
+
+- $u$ is an $(n \times 1)$ column vector.
+
+Multiplying $(1 \times n) \times (n \times n) \times (n \times 1)$ yields a $(1 \times 1)$ matrix. This means $v'A^{-1}u$ **is a simple scalar number**.
+
+To make the algebra visually clearer, let's substitute this scalar with the letter $S$, so $S = v'A^{-1}u$. The scalar inverse in the brackets is therefore $(1 - S)^{-1}$.
+
+Substituting $S$ into Products 2 and 4 makes the underlying structure obvious:
+
+$$
+= I - uv'A^{-1} + u(1 - S)^{-1}v'A^{-1} - u[S](1 - S)^{-1}v'A^{-1}
+$$
+
+**Step 5: Factoring the Common Vectors** Notice that the last two terms are nearly identical. Both contain a left-multiplied column vector $u$, a right-multiplied row vector $v'A^{-1}$, and the scalar $(1 - S)^{-1}$ sandwiched in the middle.
+
+We can factor out $u$ to the left, and $(1 - S)^{-1}v'A^{-1}$ to the right.
+
+- Factoring these out of $+ u(1 - S)^{-1}v'A^{-1}$ leaves just a $1$.
+
+- Factoring these out of $- u[S](1 - S)^{-1}v'A^{-1}$ leaves just $-S$.
+
+Combining them yields:
+
+$$
+= I - uv'A^{-1} + u \cdot (1 - S) \cdot (1 - S)^{-1} \cdot v'A^{-1}
+$$
+
+**Step 6: Scalar Cancellation** The grouped term $(1 - S)$ is sitting right next to its own reciprocal $(1 - S)^{-1}$. A scalar multiplied by its inverse is exactly 1.
+
+$$
+(1 - S) \cdot (1 - S)^{-1} = 1
+$$
+
+We replace that entire middle block with 1:
+
+$$
+= I - uv'A^{-1} + u \cdot (1) \cdot v'A^{-1}
+$$
+
+$$
+= I - uv'A^{-1} + uv'A^{-1}
+$$
+
+**Step 7: Final Resolution** The remaining matrix product $+uv'A^{-1}$ perfectly offsets the $-uv'A^{-1}$ term.
+
+$$
+= I + 0
+$$
+
+$$
+= I
+$$
+
+
+## Exercise 24
+
+Show that for two $n-vectors$ $u$ and $v$, $det(I +uv′) = 1+u′v$.
+
+The most intuitive way to prove that $\det(I + uv') = 1 + u'v$ is by analyzing the **eigenvalues** of the matrix. Because the determinant of any matrix is exactly the product of its eigenvalues, finding the eigenvalues of $I + uv'$ immediately provides the solution.
+
+**Step 1: Analyze the outer product matrix** $uv'$ Let $A = uv'$.
+
+- $u$ is an $n \times 1$ column vector.
+
+- $v'$ is a $1 \times n$ row vector.
+
+- Their product $uv'$ is an $n \times n$ matrix.
+
+Because every column of this matrix is just a scalar multiple of the vector $u$, the entire matrix maps every vector into a one-dimensional line (the span of $u$). Therefore, $uv'$ has a **rank of exactly 1** (assuming $u$ and $v$ are non-zero).
+
+**Step 2: Find the eigenvalues of** $uv'$ An $n \times n$ matrix with a rank of 1 has exactly one potentially non-zero eigenvalue; the remaining $n-1$ eigenvalues must be zero. We can prove this by finding the eigenvectors:
+
+- **The zero eigenvalues:** If we take any vector $x$ that is orthogonal to $v$, then the dot product $v'x = 0$. Multiply $uv'$ by this vector $x$:$(uv')x = u(v'x) = u(0) = 0$ This shows there is an $(n-1)$-dimensional space of eigenvectors whose eigenvalue is $\lambda = 0$.
+
+- **The non-zero eigenvalue:** Now, multiply the matrix by the vector $u$ itself:$(uv')u = u(v'u)$ Because $v'u$ is just a scalar (the dot product, which is identical to $u'v$), we can pull it to the front:$(uv')u = (u'v)u$ This perfectly matches the eigenvalue definition $Ax = \lambda x$. The vector $u$ is an eigenvector, and its corresponding eigenvalue is $\lambda = u'v$.
+
+The $n$ eigenvalues of $uv'$ are therefore: $u'v, 0, 0, \dots, 0$.
+
+**Step 3: Shift the eigenvalues to** $(I + uv')$ A fundamental property of linear algebra is that adding the Identity matrix $I$ to any matrix $A$ simply adds 1 to all of its eigenvalues. If $Ax = \lambda x$, then:$(I + A)x = Ix + Ax = x + \lambda x = (1 + \lambda)x$
+
+Applying this to our matrix, the eigenvalues of $(I + uv')$ are exactly 1 plus the eigenvalues of $uv'$:
+
+- $\lambda_1 = 1 + u'v$
+
+- $\lambda_2 = 1 + 0 = 1$
+
+- $\dots$
+
+- $\lambda_n = 1 + 0 = 1$
+
+**Step 4: Compute the determinant** The determinant of a matrix is the product of all its eigenvalues.
+
+$$
+\det(I + uv') = \lambda_1 \cdot \lambda_2 \cdots \lambda_n
+$$
+
+$$
+\det(I + uv') = (1 + u'v) \cdot 1 \cdot 1 \dots \cdot 1
+$$
+
+$$
+\det(I + uv') = 1 + u'v
+$$
+
+## Exercise 25
+
+What are the eigenvalues of the Householder transformation
+
+$$
+H = I - 2\frac{vv'}{v'v}
+$$
+
+where $v$ is a non-zero $n$-vector? What is the geometric interpretation of $H$?
+
+**Solution**
+
+Since $v \neq 0$, we have $v'v > 0$, so $H$ is well defined.
+
+We are interested in the eigenvalues of $H$ with eigenvector $v$ and with any other eigenvector $w$ such that $\langle v,w \rangle = 0$ (i.e. any other eigenvector perpedenticular to $v$).
+
+For eigenvector $v$ we get
+
+$$
+\begin{aligned}
+Hv &= v - 2\frac{v(v^tv)}{v^tv} \\
+   &= v - 2v \\
+   &= -1 v
+\end{aligned}
+$$
+Hence, the eigenvalue is $-1$.
+
+For eigenvectors $w$ we get
+$$
+\begin{aligned}
+Hw &= w - 2\frac{vv^t}{v^tv}w \\
+   &= w - 2\frac{v(v^tw)}{v^tv} \\
+   &= w - 2\frac{0v}{v^tv} \\
+   &= 1w
+\end{aligned}
+$$
+
+Hence, the eigenvalue is $+1$.
+
+Hence the eigenvalues are $-1$ (once) and $+1$ ($n-1$ times). Consequently, $\det(H) = -1$.
+
+We can interpret $H$ as the reflection across the hyperplane $v^{\perp} = \{w \in \mathbb{R}^n : \langle v,w \rangle = 0 \}$ through the origin. The matrix $H$ leaves every vector in $v^{\perp}$ fixed and flips the component along $v$. It is symmetric and orthogonal, i.e. $H = H' = H^{-1}$, so $H^2 = I$ and lengths and angles are preserved.
+
+## Exercise 27
+
+The matrix
+
+$$
+C = \begin{bmatrix}
+0 & 0 & \cdots & 0 & -\gamma_0 \\
+1 & 0 & \cdots & 0 & -\gamma_1 \\
+0 & 1 & \cdots & 0 & -\gamma_2 \\
+\vdots & \vdots & \ddots & \vdots & \vdots \\
+0 & 0 & \cdots & 1 & -\gamma_{n-1}
+\end{bmatrix}
+$$
+
+is called the *companion matrix* of the polynomial $p(z) = \gamma_0 + \gamma_1 z + \cdots + \gamma_{n-1}z^{n-1} + z^n$. Show that $(-1)^n p(z)$ is the characteristic polynomial $\det(C - zI)$ of its companion matrix.
+
+Specifically, consider the polynomial
+
+$$
+p(z) = 24 - 40z + 35z^2 - 13z^3 + z^4
+$$
+
+Compute all its roots by forming the companion matrix and determining its eigenvalues.
+
+**Solution**
+
+We start by writing a proof by induction. We want to show that for the companion matrix $C$ of $p(z) = \gamma_0 + \gamma_1 z + \dots + \gamma_{n-1}z^{n-1} + z^n$ we have $\det(C - zI) = (-1)^n\, p(z)$.
+
+Consider $n=1$. Here $C = [-\gamma_0]$ and $p(z) = \gamma_0 + z$. Then
+$$
+\det(C - zI) = -\gamma_0 - z
+$$
+
+Let $n \ge 2$ and assume the claim holds for a companion matrix of size $n-1$.
+
+The matrix $C - zI \in \mathbb{R}^{n \times n}$ has $-z$ on the diagonal, except the last entry, which is $-\gamma_{n-1}-z$. The matrix also holds $1$ on the subdiagonal (elements with indices $i,\ j = i-1$). Moreover, the last column is $(-\gamma_0, -\gamma_1, \dots, -\gamma_{n-2}, -\gamma_{n-1}-z)^t$. Its first row is $(-z, 0, \dots, 0, -\gamma_0)$, so only two entries are non-zero. Expanding along the first row gives
+$$
+\det(C - zI) = (-z)\,\det M_{11} + (-1)^{1+n}(-\gamma_0)\,\det M_{1n},
+$$
+where $M_{ij}$ is the minor obtained by deleting row $i$ and column $j$.
+
+$M_{11}$ has the same structure as $C - zI \in \mathbb{R}^{(n-1) \times (n-1)}$ - $-z$ on the diagonal, $1$ on the subdiagonal and last column $(-\gamma_1, \dots, -\gamma_{n-2}, -\gamma_{n-1}-z)^t$. Hence, by the induction hypothesis, $\det M_{11} = (-1)^{n-1} q(z)$.
+
+$M_{1n}$ has $1$'s on its diagonal, $-z$ on the superdiagonal (elements with indices $i,\ j = i+1$) and zeros below the diagonal. It is upper triangular, so $\det M_{1n} = 1$.
+
+Substituting, we get
+$$
+\begin{aligned}
+\det(C - zI) &= (-z)\,\det M_{11} + (-1)^{1+n}(-\gamma_0)\,\det M_{1n} \\
+             &=(-z)(-1)^{n-1} q(z) + (-1)^{n+1}(-\gamma_0)\cdot 1 \\
+             &= (-1)^n (z\,q(z) + \gamma_0)
+\end{aligned}
+$$
+
+Finally,
+$$
+\gamma_0 + z\,q(z) = \gamma_0 + \gamma_1 z + \gamma_2 z^2 + \dots + \gamma_{n-1}z^{n-1} + z^n = p(z),
+$$
+so $\det(C - zI) = (-1)^n p(z)$.
+
+Consequently, the eigenvalues of $C$ (the roots of $\det(C - zI) = 0$) are exactly the roots of $p$.
+\hfill $\square$
+
+Consider the polynomial
+$$
+p(z) = 24 - 40z + 35z^2 - 13z^3 + z^4
+$$
+
+We will compute the eigenvalues of the companion matrix with `R`.
+
+```{r}
+gamma <- c(24, -40, 35, -13)   
+n     <- length(gamma)
+
+# Construct companion matrix
+C         <- matrix(0, n, n)
+C[-1, -n] <- diag(n - 1)       # ones on the subdiagonal
+C[, n]    <- -gamma            # last column: -gamma_0, ..., -gamma_{n-1}
+
+# Find roots
+roots_eigen <- eigen(C)$values       # roots of p = eigenvalues of C
+print(C)
+print(roots_eigen)
+
+# Compare the roots obtained using polyroot
+roots_poly <- polyroot(c(24, -40, 35, -13, 1))
+all.equal(sort(roots_eigen), sort(roots_poly))
+```
+
+## Exercise 29
+
+The "vec" operator stacks the columns of a matrix one underneath the other. I.e., if $A = [\alpha_{ij}]$, then
+
+$$
+\operatorname{vec}(A) = (\alpha_{11}, \ldots, \alpha_{m1}, \alpha_{12}, \ldots, \alpha_{m2}, \ldots, \alpha_{1n}, \ldots, \alpha_{mn}).
+$$
+
+Implement vec.
+
+In R, the `vec` operator is trivial to implement because R natively stores and unwraps matrices in **column-major order**. This means the underlying memory structure of an R matrix is already stacked column by column, exactly as the mathematical definition of $\text{vec}(A)$ requires.
+
+To implement this robustly for linear algebra operations, you can coerce the matrix into an $(m \times n) \times 1$ column matrix.
+
+```{r}
+vec <- function(A) {
+  # R natively stores matrices in column-major order.
+  # Forcing ncol = 1 automatically stacks them into an (m*n) x 1 matrix.
+  matrix(A, ncol = 1)
+}
+```
+
+The `ncol` argument specifies the exact number of columns for the resulting matrix. Setting `ncol = 1` forces R to arrange all elements into a single vertical column.
+
+**Verification Example**
+
+If we create a $2 \times 2$ matrix $A$ populated row-by-row:$A = \begin{bmatrix} 1 & 2 \\ 3 & 4 \end{bmatrix}$
+
+The mathematically correct $\text{vec}(A)$ must pull the first column entirely, then the second: $[1, 3, 2, 4]'$.
+
+```{r}
+# Define the test matrix A
+A <- matrix(c(1, 2, 
+              3, 4), 
+            nrow = 2, byrow = TRUE)
+
+# Apply the vec operator
+vec_A <- vec(A)
+vec_A
+```
 
