@@ -5,6 +5,143 @@ format: pdf
 editor: visual
 ---
 
+## Exercise 1
+
+The general $n\times n$ Hilbert matrix has element $(i,j)$ given by
+$1/(i+j-1)$.
+
+**(a)** Write a function which gives the $n\times n$ Hilbert matrix as
+its output, for any positive integer $n$.
+
+**(b)** Are all of the Hilbert matrices invertible?
+
+**(c)** Use `solve()` and `qr.solve()` to compute the inverse of Hilbert
+matrices for $n=1$ to $10$. Is there a problem?
+
+**(a)** `outer()` constructs the matrix directly:
+
+```{r}
+hilbert <- function(n) {
+  i <- seq_len(n)
+  1 / outer(i, i, function(i, j) i + j - 1)
+}
+
+hilbert(3)
+hilbert(6)
+```
+
+**(b)** Yes, every Hilbert matrix is invertible. $H_n$ is symmetric, and
+for any nonzero vector $z\in\mathbb R^n$ we use
+$\frac{1}{i+j-1}=\int_0^1 t^{i+j-2}\,dt$:
+
+$$
+\begin{aligned}
+z^\top H_n z
+&=\sum_{i=1}^n\sum_{j=1}^n\frac{z_i z_j}{i+j-1}\\
+&=\int_0^1\left(\sum_{i=1}^n z_i t^{i-1}\right)^2\,dt>0.
+\end{aligned}
+$$
+
+Since $z\neq0$, the polynomial $p(t)=\sum_{i=1}^n z_it^{i-1}$ is not the
+zero polynomial, so it has only finitely many roots. Hence the
+continuous function $p(t)^2\ge0$ is positive on a whole subinterval of
+$[0,1]$, and the integral is strictly positive. Thus $z^\top H_nz>0$ for
+all $z\neq0$, i.e. $H_n$ is symmetric positive definite. Such a matrix
+is nonsingular: if $H_nz=0$ for some $z\neq0$, then $z^\top H_nz=0$,
+which is a contradiction.
+
+**(c)** We compute both inverses for $n=1,\ldots,10$ and measure two
+errors. The first is the largest entry of $H_n\widehat{H_n^{-1}}-I$ (the
+residual of the computed inverse). The second is the relative error of
+the computed inverse itself. For this we use that the inverse of the
+Hilbert matrix is known exactly: it has the integer entries
+$$(H_n^{-1})_{ij}=(-1)^{i+j}(i+j-1)\binom{n+i-1}{n-j}\binom{n+j-1}{n-i}\binom{i+j-2}{i-1}^2.$$
+Using `tryCatch()` allows the table to continue if a method stops with
+an error because it regards the matrix as numerically singular (the
+table then shows `NA`).
+
+```{r}
+hilbert_inverse_exact <- function(n) {
+  i <- seq_len(n)
+  outer(i, i, function(i, j) {
+    (-1)^(i + j) * (i + j - 1) * choose(n + i - 1, n - j) *
+      choose(n + j - 1, n - i) * choose(i + j - 2, i - 1)^2
+  })
+}
+hilbert_inverse_exact(3) # the known inverse of the 3x3 Hilbert matrix
+
+residual <- function(H, Hinv) {
+  if (is.null(Hinv)) return(NA_real_)
+  max(abs(H %*% Hinv - diag(nrow(H))))
+}
+relative_error <- function(Hinv, exact) {
+  if (is.null(Hinv)) return(NA_real_)
+  max(abs(Hinv - exact)) / max(abs(exact))
+}
+
+results <- do.call(rbind, lapply(1:10, function(n) {
+  H <- hilbert(n)
+  exact <- hilbert_inverse_exact(n)
+
+  inv_solve <- tryCatch(solve(H), error = function(e) NULL)
+  inv_qr <- tryCatch(qr.solve(H), error = function(e) NULL)
+
+  data.frame(
+    n = n,
+    condition_number = kappa(H, exact = TRUE), # 2-norm condition number
+    solve_residual = residual(H, inv_solve),
+    solve_rel_error = relative_error(inv_solve, exact),
+    qr_residual = residual(H, inv_qr),
+    qr_rel_error = relative_error(inv_qr, exact)
+  )
+}))
+print(results, digits = 3)
+```
+
+The table shows what goes wrong, and the following lines show why
+`qr.solve()` fails:
+
+```{r}
+# why qr.solve() stops: the rank found by the QR decomposition (default tol = 1e-7)
+qr(hilbert(6))$rank
+qr(hilbert(7))$rank
+r <- abs(diag(qr.R(qr(hilbert(7)))))
+r[7] / r[1] # smaller than the tolerance 1e-7
+
+tryCatch(qr.solve(hilbert(7)), error = function(e) conditionMessage(e))
+tryCatch(solve(hilbert(12)), error = function(e) conditionMessage(e))
+
+# qr.solve() with a smaller tolerance works, but is not more accurate
+exact10 <- hilbert_inverse_exact(10)
+relative_error(qr.solve(hilbert(10), tol = 1e-16), exact10)
+```
+
+Yes, there is a problem, even though every $H_n$ is invertible. The
+condition number grows extremely fast: it is $19$ for $n=2$ and
+$1.6\cdot10^{13}$ for $n=10$. In floating-point arithmetic the computed
+inverse can lose digits, roughly $\log_{10}$ of the condition number of
+them: rounding errors may be amplified on the order of
+$\kappa\cdot\varepsilon$, where $\varepsilon\approx2.2\cdot10^{-16}$.
+The relative error of `solve()` grows from about $10^{-16}$ for $n=2$ to
+about $10^{-4}$ for $n=10$, so for $n=10$ only about 4 digits of the
+inverse are correct. The residual $H_n\hat{H_n^{-1}}-I$ grows in the same way, from about $10^{-17}$ for $n=2$ to $2.7\cdot 10^{-5}$ for $n=10$, so $H_n\hat H_n^{-1}$ deviates visibly from the identity matrix.
+
+`qr.solve()` has a second problem: with its default tolerance
+`tol = 1e-7` for the rank decision it stops with the error "singular
+matrix 'a' in solve" from $n=7$ on (the `NA` entries), although the
+condition number $4.8\cdot10^{8}$ is still far from $1/\varepsilon$. The
+last diagonal element of $R$ is then smaller than $10^{-7}$ times the
+first one ($1.5\cdot10^{-8}$ for $n=7$), so the QR decomposition regards
+$H_7$ as rank deficient (rank 6). `solve()` only gives up at $n=12$,
+where the reciprocal condition number falls below the machine precision
+("system is computationally singular"). A smaller tolerance lets
+`qr.solve()` run for all $n\le10$, but the inverse is then just as
+inaccurate as the one from `solve()`: the error message only warns about
+the ill-conditioning, it does not cause it. So even though the matrices
+are nonsingular mathematically, they behave like singular matrices
+numerically.
+
+
 ## Exercise 2
 
 Let $(x_1, x_2, x_3, x_4, x_5, x_6) = (10, 11, 12, 13, 14, 15)$. Find the coefficients of the quintic polynomial $p(x)$ for which
@@ -14,7 +151,7 @@ $$(p(x_1), p(x_2), p(x_3), p(x_4), p(x_5), p(x_6)) = (25, 16, 26, 19, 21, 20).$$
 
 To express the evaluation of the quintic polynomial $p(x) = a_1 + a_2 x + a_3 x^2 + a_4 x^3 + a_5 x^4 + a_6 x^5$ at the given points $(x_1, \dots, x_6) = (10, 11, 12, 13, 14, 15)$ as a matrix product, we set up a linear system using a Vandermonde matrix.
 
-***\[E1\]Explanation Vandermnode Matrix:***
+***Explanation Vandermonde Matrix:***
 
 *\
 A Vandermonde matrix is a specific type of matrix where the elements in each row (or column) form a geometric progression.*
@@ -25,7 +162,6 @@ $$
 V = \begin{bmatrix} 1 & x_1 & x_1^2 & \dots & x_1^{n-1} \\ 1 & x_2 & x_2^2 & \dots & x_2^{n-1} \\ \vdots & \vdots & \vdots & \ddots & \vdots \\ 1 & x_m & x_m^2 & \dots & x_m^{n-1} \end{bmatrix}
 $$
 
-**\[E1\]**
 
 Following the problem's hint, evaluating $p(x)$ at each $x_i$ equates to the dot product of the row vector $[1, x_i, x_i^2, x_i^3, x_i^4, x_i^5]$ and the coefficient column vector $\mathbf{a} = [a_1, a_2, a_3, a_4, a_5, a_6]'$. Stacking these rows for all six coordinates yields the matrix equation $V\mathbf{a} = \mathbf{y}$:
 
@@ -34,8 +170,6 @@ $$
 $$
 
 While you could theoretically solve for $\mathbf{a}$ by inverting this $6 \times 6$ matrix via Gaussian elimination (or computationally in R), Vandermonde matrices become notoriously ill-conditioned at higher degrees. Because the given $x$-values are evenly spaced with a step size of $h = 1$, we can bypass matrix inversion entirely and derive the exact coefficients algebraically using **Newton's Forward Divided Difference Formula**.
-
-**\[E2\]**
 
 **The Forward Difference Formula (For Evenly Spaced Points)**
 
@@ -58,8 +192,6 @@ $$
   - We use the *leading* differences at the very first point ($y_0, \Delta y_0, \Delta^2 y_0, \dots$) as the coefficients in the formula.
 
 - $t(t-1)(t-2)\dots$ **(Falling factorials):** These replace the standard $(x-a)^k$ terms you would see in a Taylor series. They ensure that each new term in the series equals zero at the previous data points, preventing new additions from breaking the interpolation of earlier points.
-
-**\[E2\]**
 
 **Step 1: Compute the Forward Differences** Let $y_i$ denote the sequence of values $25, 16, 26, 19, 21, 20$. We recursively compute the forward differences $\Delta^k$:
 
@@ -145,16 +277,29 @@ $$
 \mathbf{a} = \begin{bmatrix} a_1 \\ a_2 \\ a_3 \\ a_4 \\ a_5 \\ a_6 \end{bmatrix} = \begin{bmatrix} 253610 \\  -102551 \\  \frac{198011}{12} \\  -\frac{3962}{3} \\  \frac{631}{12} \\  -\frac{5}{6} \end{bmatrix}
 $$
 
+As a cross-check, we solve the Vandermonde system $V\mathbf a = \mathbf y$ numerically:
+
+```{r}
+x <- 10:15
+y <- c(25, 16, 26, 19, 21, 20)
+V <- outer(x, 0:5, "^")          # Vandermonde matrix
+a_num   <- solve(V, y)
+a_exact <- c(253610, -102551, 198011/12, -3962/3, 631/12, -5/6)
+max(abs(a_num - a_exact) / abs(a_exact))   # relative error
+```
+
+The numerical solution agrees with the exact coefficients up to a relative error of about $10^{-12}$.
 
 ## Exercise 3
 
 Create a 5 x 3 matrix X with elements drawn randomly from the uniform distribution on $[0,1]$
 
 ```{r}
+set.seed(2026)
 X <- matrix(runif(5*3), nrow = 5)
 ```
 
-(a) Calculate $H = X(X^tX)^{−1}X^t$and the eigenvalues and eigenvectors of H
+(a) Calculate $H = X(X^tX)^{−1}X^t$ and the eigenvalues and eigenvectors of H
 
 ```{r}
 # Straight-forward implementation
@@ -170,7 +315,10 @@ max(abs(H_a - H_b))
 # We will use eigen() to compute the eigenvalues and eigenvectors
 H_eigenvalues  <- eigen(H_b)$values
 H_eigenvectors <- eigen(H_b)$vectors
+round(H_eigenvalues, 10)
 ```
+
+$H$ is symmetric and idempotent ($H^2 = X(X'X)^{-1}X'X(X'X)^{-1}X' = H$), so its eigenvalues can only be $0$ or $1$. Since $\text{rank}(H) = \text{rank}(X) = 3$, the eigenvalues are $1, 1, 1, 0, 0$.
 
 (b) Calculate the trace of H and compare with the sum of the eigenvalues
 
@@ -180,9 +328,18 @@ sum_eigenvalues <- sum(H_eigenvalues)
 
 cat("Trace =", trace_H,
     "\nSum of eigenvalues =", sum_eigenvalues)
-
-# We can see they are equal
 ```
+
+Both are equal to 3. We can also derive it by hand as
+$$
+\begin{aligned}
+\operatorname{tr}(H) &= \operatorname{tr}\big(X(X'X)^{-1}X'\big) \\
+ &= \operatorname{tr}\big((X'X)^{-1}X'X\big) \\
+ &= \operatorname{tr}(I_3) \\
+ &= 3 \\
+ &= 1+1+1+0+0
+\end{aligned}
+$$
 
 (c) Calculate the determinant of H, and compare with the product of the eigenvalues
 
@@ -192,9 +349,9 @@ prod_eigenvalues <- prod(H_eigenvalues)
 
 cat("det(H) =", det_H,
     "\nProd of eigenvalues =", prod_eigenvalues)
-
-# We can see both are essentially 0
 ```
+
+Both are zero up to rounding error. Since $H$ has the eigenvalue $0$ (twice), $\det(H) = 1\cdot1\cdot1\cdot0\cdot0 = 0$ exactly.
 
 (d) Verify that the columns of X are eigenvectors of H. What are the corresponding eigenvalues?
 
@@ -262,7 +419,8 @@ $$
 H = TDT^t
 $$
 
-Then, for the inverse $H^-1$ we obtain
+Then, for the inverse $H^{-1}$ we obtain
+
 $$
 \begin{aligned}
 H^{-1} &= (TDT^t)^{-1} \\
@@ -277,7 +435,7 @@ H^{-1} T = TD^{-1}
 $$
 
 $$
-(H^{-1}v_1, \dots, H^{-1}v_n) = (\lambda_1^{-1}v_1, \lambda_n^{-1}v_n)
+(H^{-1}v_1, \dots, H^{-1}v_n) = (\lambda_1^{-1}v_1, \dots, \lambda_n^{-1}v_n)
 $$
 
 Hence, if we denote the eigenvalues of $H^{-1}$ by $\delta_1, \dots, \delta_n$, we obtain
@@ -381,6 +539,187 @@ $$
 The connection is direct: as $n$ increases, $P^n$ represents the $n$-step transition probabilities. Because $P$ is a regular, doubly stochastic matrix, any initial state will eventually converge to this stationary equilibrium. Therefore, the rows of $P^{10}$ have stabilized to become identical to the transpose of the steady-state vector $x$.
 
 
+## Exercise 8
+
+How would you solve a partitioned linear system of the form
+
+$$
+\begin{pmatrix}
+L_1 & 0\\
+B & L_2
+\end{pmatrix}
+\begin{pmatrix}x\\y\end{pmatrix}
+=
+\begin{pmatrix}b\\c\end{pmatrix},
+$$
+
+where $L_1$ and $L_2$ are nonsingular lower triangular matrices, and the
+solution and right-hand side are partitioned accordingly?
+
+The first block row gives $L_1x=b$, so solve for $x$ using forward
+substitution. The second row then gives $L_2y=c-Bx$, so solve for $y$ in
+the same way:
+
+$$
+\boxed{x=L_1^{-1}b,\qquad y=L_2^{-1}(c-Bx).}
+$$
+
+There is no need to invert either matrix explicitly. In R, we can use
+`forwardsolve()` for both triangular systems. The right-hand side
+$(b,c)$ is called `b1`, `b2` in the code to avoid masking R's function
+`c()`:
+
+```{r}
+solve_blocks <- function(L1, B, L2, b1, b2) {
+  x <- forwardsolve(L1, b1)           # L1 x = b
+  y <- forwardsolve(L2, b2 - B %*% x) # L2 y = c - B x
+  list(x = drop(x), y = drop(y))
+}
+```
+
+We check the function with random matrices against `solve()` applied to
+the full partitioned matrix:
+
+```{r}
+set.seed(1)
+k <- 3
+m <- 4
+L1 <- diag(runif(k, 1, 2)); L1[lower.tri(L1)] <- rnorm(k * (k - 1) / 2)
+L2 <- diag(runif(m, 1, 2)); L2[lower.tri(L2)] <- rnorm(m * (m - 1) / 2)
+B  <- matrix(rnorm(m * k), m, k)
+b1 <- rnorm(k)
+b2 <- rnorm(m)
+
+A <- rbind(cbind(L1, matrix(0, k, m)), cbind(B, L2)) # the full matrix
+sol <- solve_blocks(L1, B, L2, b1, b2)
+
+all.equal(c(sol$x, sol$y), solve(A, c(b1, b2)))
+max(abs(A %*% c(sol$x, sol$y) - c(b1, b2))) # residual
+```
+
+## Exercise 9
+
+Given an $n$-vector $a=(\alpha_1,\ldots,\alpha_n)^\top$, its entries
+below the $k$th position can be annihilated, provided $\alpha_k\neq0$,
+by an elementary elimination matrix $M_k$. This matrix equals the
+identity except for entries $-\mu_i$ in column $k$, rows
+$i=k+1,\ldots,n$, where
+
+$$
+\mu_i=\frac{\alpha_i}{\alpha_k},\qquad i=k+1,\ldots,n.
+$$
+
+Thus $M_ka=(\alpha_1,\ldots,\alpha_k,0,\ldots,0)^\top$. Establish the
+following properties:
+
+**(a)** $M_k$ is lower triangular with unit main diagonal, and hence
+nonsingular.
+
+**(b)** $M_k=I-m_ke_k^\top$, where
+$m_k=(0,\ldots,0,\mu_{k+1},\ldots,\mu_n)^\top$ and $e_k$ is the $k$th
+Cartesian unit vector.
+
+**(c)** $M_k^{-1}=I+m_ke_k^\top$, so the inverse differs only in the
+signs of the multipliers.
+
+**(d)** If $M_l$, $l>k$, is another elementary elimination matrix with
+multiplier vector $m_l$, show that
+
+$$
+M_kM_l=I-m_ke_k^\top-m_le_l^\top.
+$$
+
+**(a)** By definition, $M_k$ coincides with the identity matrix except
+for the entries $-\mu_i$ at the positions $(i,k)$ with $i>k$. These
+positions are strictly below the main diagonal, so $M_k$ is lower
+triangular, and its diagonal entries are those of $I$, i.e. all equal to
+$1$. The determinant of a triangular matrix is the product of its
+diagonal entries, so
+
+$$
+\det(M_k)=\prod_{i=1}^n1=1\neq0,
+$$
+
+and $M_k$ is invertible.
+
+**(b)** The outer product $m_ke_k^\top$ has $m_k$ as its $k$th column
+and zeros elsewhere. Since the first $k$ entries of $m_k$ vanish, the
+diagonal of $I$ is not changed, and subtracting it from $I$ produces
+exactly the stated entries of $M_k$:
+
+$$
+\boxed{M_k=I-m_ke_k^\top.}
+$$
+
+**(c)** Since the first $k$ entries of $m_k$ vanish, $e_k^\top m_k=0$.
+Consequently,
+
+$$
+\begin{aligned}
+(I-m_ke_k^\top)(I+m_ke_k^\top)
+&=I-m_k(e_k^\top m_k)e_k^\top\\
+&=I.
+\end{aligned}
+$$
+
+Thus $\boxed{M_k^{-1}=I+m_ke_k^\top}$ (for square matrices a one-sided
+inverse is already the inverse).
+
+**(d)** Multiplying the expressions from (b),
+
+$$
+\begin{aligned}
+M_kM_l
+&=(I-m_ke_k^\top)(I-m_le_l^\top)\\
+&=I-m_ke_k^\top-m_le_l^\top
+  +m_k(e_k^\top m_l)e_l^\top.
+\end{aligned}
+$$
+
+Because $l>k$, the $k$th element of $m_l$ is zero, so $e_k^\top m_l=0$.
+Hence
+
+$$
+\boxed{M_kM_l=I-m_ke_k^\top-m_le_l^\top.}
+$$
+
+Note: the order of the factors and $l>k$ matter. In the other order we
+get $M_lM_k=I-m_ke_k^\top-m_le_l^\top+m_l(e_l^\top m_k)e_k^\top$, and
+$e_l^\top m_k=\mu_l$ is in general not zero, so $M_lM_k\neq M_kM_l$. The
+same computation as in (d) gives
+$M_k^{-1}M_l^{-1}=(I+m_ke_k^\top)(I+m_le_l^\top)=I+m_ke_k^\top+m_le_l^\top$,
+which is why the multipliers of Gaussian elimination can simply be
+collected in the unit lower triangular matrix $L$ of the LU
+decomposition.
+
+We check (a) to (d) numerically for a small example ($n=5$, $k=2$,
+$l=4$):
+
+```{r}
+elimination <- function(a, k) { # returns M_k and the multiplier vector m_k
+  n <- length(a)
+  m <- numeric(n)
+  if (k < n) {
+    m[(k + 1):n] <- a[(k + 1):n] / a[k]
+  }
+  list(M = diag(n) - m %*% t(diag(n)[, k]), m = m)
+}
+
+n <- 5
+Ek <- elimination(c(2, 4, 6, 8, 10), 2)
+El <- elimination(c(1, 3, 5, 7, 9), 4)
+ek <- diag(n)[, 2]
+el <- diag(n)[, 4]
+
+drop(Ek$M %*% c(2, 4, 6, 8, 10)) # (2, 4, 0, 0, 0)
+all.equal(solve(Ek$M), diag(n) + Ek$m %*% t(ek)) # (c)
+all.equal(Ek$M %*% El$M,
+          diag(n) - Ek$m %*% t(ek) - El$m %*% t(el)) # (d)
+isTRUE(all.equal(El$M %*% Ek$M,
+                 diag(n) - Ek$m %*% t(ek) - El$m %*% t(el))) # FALSE: order matters
+```
+
+
 ## Exercise 10
 
 Prove that the matrix
@@ -429,7 +768,7 @@ This yields a system of four equations:
 
 Because both possible pathways from the very first pivot element lead to a fundamental contradiction ($0 = 1$), the system of equations has no solution. Therefore, it is impossible to find any matrices $L$ and $U$ that satisfy $A = LU$.
 
-**The Conceptual Intuition: Why does this fail?** From a theoretical linear algebra standpoint, a square matrix has a strict LU factorization if and only if all of its **leading principal minors** are non-zero.
+**The Conceptual Intuition: Why does this fail?** From a theoretical linear algebra standpoint, a nonsingular matrix has an LU factorization iwith unit lower triangular $L$ if and only if all of its **leading principal minors** are non-zero.
 
 The leading principal minors are the determinants of the upper-left $k \times k$ submatrices. For matrix $A$, the first leading principal minor ($1 \times 1$ submatrix) is simply the top-left element itself: $\det([0]) = 0$.
 
@@ -440,14 +779,14 @@ Show that an $n \times n$ matrix $A$ has rank one if and only if there are non-z
 
 The claim we want to prove is 
 $$
-\text{rank}(A) = 1 \iff \exists u,v \in \mathbb{R}^n: A=uv^t
+\text{rank}(A) = 1 \iff \exists u,v \in \mathbb{R}^n \setminus \{0\}: A=uv^t
 $$
 
 "$\Rightarrow$"
 
 Let $A \in \mathbb{R}^{n \times n}$ such that $rank(A) = 1$.
 
-By rank-nullity theorem we have $dim(im(A)) = 1$. Then the column space has a basis of a single vector. Denote it by $u \in \mathbb{R}^n$, i.e.
+By definition of the rank, $\dim(\operatorname{im}(A)) = 1$. Then the column space has a basis of a single vector. Denote it by $u \in \mathbb{R}^n$, i.e.
 $$
 \text{im}(A) = \text{span}(u)
 $$
@@ -464,6 +803,8 @@ A &= (a_1, \dots, a_n) \\
   &= uv^t
 \end{aligned}
 $$
+
+Here $u \neq 0$ because it is a basis vector and $v \neq 0$ because otherwise $A = 0$ and $\text{rank}(A) = 0$.
 
 "$\Leftarrow$"
 
@@ -483,7 +824,7 @@ Ax &= uv^tx \\
 \end{aligned}
 $$
 
-$v^tx$ is a scalar. Hence $Ax \in span(u)$. Then $im(A) \in span(u)$.
+$v^tx$ is a scalar. Hence $Ax \in span(u)$. Then $im(A) \subseteq span(u)$.
 
 Moreover
 $$
@@ -493,10 +834,11 @@ Av &= uv^tv \\
 \end{aligned}
 $$
 
-Dividing by the inner produt of $v$, we get
+Since $v \neq 0$, we have $\|v\|^2 > 0$ and dividing by it gives
+
 $$
 \begin{aligned}
-u = A\frac{v}{||v||^2} \in \text{im}(A)
+u = A\frac{v}{\|v\|^2} \in \text{im}(A)
 \end{aligned}
 $$
 By rank-nullity theorem follows
@@ -518,7 +860,7 @@ An $n \times n$ matrix $A$ is said to be *elementary* if it differs from the ide
 
 We start by finding when $A$ is singular, i.e. not invertible. 
 
-Suppose $v^tu = 1$. Multiplying $A$ bu $u$ gives 
+Suppose $v^tu = 1$. Multiplying $A$ by $u$ gives 
 $$
 \begin{aligned}
 Au &= (I - uv^t)u \\
@@ -540,7 +882,7 @@ $$
 \begin{aligned}
 AA^{-1} &= (I - uv^t) (I - \sigma uv^t) \\
    &= I - \sigma u v^t - u v^t + \sigma(v^tu)uv^t \qquad \text{Note: }uv^t uv^t = u(v^tu)v^t = (v^tu)uv^t\\
-   &= I - (\sigma + 1 - \sigma v^t u) \\
+   &= I - (\sigma + 1 - \sigma v^t u)uv^t \\
    &= I - (1 + \sigma(1 - v^t u))uv^t
 \end{aligned}
 $$
@@ -596,7 +938,7 @@ $$
 
 To break down the Sherman-Morrison proof into its fundamental algebraic operations, we must meticulously track how the matrix dimensions dictate commutativity. The goal is to prove that multiplying the original matrix by its proposed inverse yields the identity matrix $I$.
 
-Let $X = A^{-1} + A^{-1}u(1 - v'A^{-1}u)^{-1}v'A^{-1}$. We evaluate $(A - uv')X$.
+Assume $A$ is invertible and $v'A^{-1}u \neq 1$, so that the scalar $(1 - v'A^{-1}u)^{-1}$ exists. Let $X = A^{-1} + A^{-1}u(1 - v'A^{-1}u)^{-1}v'A^{-1}$. We evaluate $(A - uv')X$.
 
 **Step 1: The Matrix "FOIL" Expansion** We distribute the two terms of $(A - uv')$ across the two terms of $X$:
 
@@ -689,6 +1031,161 @@ $$
 $$
 
 
+## Exercise 14
+
+Prove the Woodbury formula
+
+$$
+\boxed{
+(A-UV^\top)^{-1}
+=A^{-1}+A^{-1}U(I-V^\top A^{-1}U)^{-1}V^\top A^{-1}.
+}
+$$
+
+*Hint:* Multiply both sides by $A-UV^\top$.
+
+Assume $A$ is an invertible $n\times n$ matrix, $U,V$ are $n\times r$,
+and $S=I_r-V^\top A^{-1}U$ is invertible. Define
+
+$$
+X=A^{-1}+A^{-1}US^{-1}V^\top A^{-1},
+\qquad C=V^\top A^{-1}U.
+$$
+
+We multiply $X$ from the left by $A-UV^\top$. We use
+$(A-UV^\top)A^{-1}=I-UV^\top A^{-1}$ and $V^\top A^{-1}U=C$:
+
+$$
+\begin{aligned}
+(A-UV^\top)X
+&=I+US^{-1}V^\top A^{-1}
+  -UV^\top A^{-1}-UCS^{-1}V^\top A^{-1}\\
+&=I+U\big[(I_r-C)S^{-1}-I_r\big]V^\top A^{-1}\\
+&=I+U(S S^{-1}-I_r)V^\top A^{-1}\\
+&=I.
+\end{aligned}
+$$
+
+Here we used $I_r-C=S$ in the third line. Thus $(A-UV^\top)X=I$. For
+square matrices a right inverse is the inverse, so $A-UV^\top$ is
+invertible and $X=(A-UV^\top)^{-1}$, which establishes the Woodbury
+formula.
+
+Note: the invertibility of $S$ is not an extra restriction when the
+inverse on the left-hand side exists. By Sylvester's determinant
+identity,
+
+$$
+\det(A-UV^\top)=\det(A)\det(I_r-V^\top A^{-1}U)
+=\det(A)\det(S).
+$$
+
+Since $A$ is invertible, $S$ is invertible if and only if $A-UV^\top$ is
+invertible.
+
+
+## Exercise 22
+
+Suppose the $n\times n$ matrix $A$ has the block upper triangular form
+
+$$
+A=\begin{pmatrix}A_{11}&A_{12}\\0&A_{22}\end{pmatrix},
+$$
+
+where $A_{11}$ is $k\times k$ and $A_{22}$ is $(n-k)\times(n-k)$.
+
+**(a)** If $\lambda$ is an eigenvalue of $A_{11}$, show that it is also
+an eigenvalue of $A$. (Hint: let $u$ be the corresponding eigenvector of
+$A_{11}$ and find $v$ such that $(u^\top,v^\top)^\top$ is an eigenvector
+of $A$.)
+
+**(b)** If $\lambda$ is an eigenvalue of $A_{22}$ but not of $A_{11}$,
+show that it is also an eigenvalue of $A$.
+
+**(c)** If $\lambda$ is an eigenvalue of $A$ with corresponding
+eigenvector $(u^\top,v^\top)^\top$, show that $\lambda$ is an eigenvalue
+of $A_{11}$ with eigenvector $u$ or of $A_{22}$ with eigenvector $v$.
+
+**(d)** Conclude that $\lambda$ is an eigenvalue of $A$ if and only if
+it is an eigenvalue of either $A_{11}$ or $A_{22}$.
+
+The block eigenvalue equation is
+
+$$
+A\begin{pmatrix}u\\v\end{pmatrix}
+=\lambda\begin{pmatrix}u\\v\end{pmatrix}
+\quad\Longleftrightarrow\quad
+\begin{cases}
+A_{11}u+A_{12}v=\lambda u,\\
+A_{22}v=\lambda v.
+\end{cases}
+$$
+
+**(a)** Let $u\neq0$ satisfy $A_{11}u=\lambda u$. Choose $v=0$. Then
+
+$$
+A\begin{pmatrix}u\\0\end{pmatrix}
+=\begin{pmatrix}A_{11}u\\0\end{pmatrix}
+=\lambda\begin{pmatrix}u\\0\end{pmatrix}.
+$$
+
+Therefore $\lambda$ is an eigenvalue of $A$.
+
+**(b)** Let $v\neq0$ satisfy $A_{22}v=\lambda v$. Since $\lambda$ is not
+an eigenvalue of $A_{11}$, the matrix $A_{11}-\lambda I_k$ is
+invertible. Set
+
+$$
+\boxed{u=-(A_{11}-\lambda I_k)^{-1}A_{12}v.}
+$$
+
+Then $(A_{11}-\lambda I_k)u=-A_{12}v$, so both block equations hold. As
+$v\neq0$, the stacked vector is a nonzero eigenvector of $A$.
+
+**(c)** Suppose $(u^\top,v^\top)^\top\neq0$ is an eigenvector of $A$.
+From the second block equation, if $v\neq0$, then $A_{22}v=\lambda v$,
+so $\lambda$ is an eigenvalue of $A_{22}$. If $v=0$, then $u\neq0$, and
+the first equation reduces to $A_{11}u=\lambda u$, so $\lambda$ is an
+eigenvalue of $A_{11}$.
+
+**(d)** Parts (a) and (b) show that every eigenvalue of either diagonal
+block is an eigenvalue of $A$ (if it belongs to both, part (a) already
+applies). Part (c) gives the reverse inclusion. Thus
+
+$$
+\boxed{\operatorname{spec}(A)
+=\operatorname{spec}(A_{11})\cup\operatorname{spec}(A_{22}).}
+$$
+
+Note: eigenvalues and eigenvectors are allowed to be complex. The
+statement can be strengthened: since the determinant of a block
+triangular matrix is the product of the determinants of its diagonal
+blocks,
+$\det(A-\lambda I)=\det(A_{11}-\lambda I_k)\det(A_{22}-\lambda I_{n-k})$,
+so the algebraic multiplicities of the eigenvalues add up as well. A
+numerical check with random blocks ($k=3$, $n-k=2$):
+
+```{r}
+set.seed(1)
+A11 <- matrix(rnorm(9), 3)
+A22 <- matrix(rnorm(4), 2)
+A12 <- matrix(rnorm(6), 3, 2)
+A <- rbind(cbind(A11, A12), cbind(matrix(0, 2, 3), A22))
+
+eigenvalues_A      <- eigen(A)$values
+eigenvalues_blocks <- c(eigen(A11)$values, eigen(A22)$values)
+all(vapply(eigenvalues_A, function(z) {
+  any(Mod(z - eigenvalues_blocks) < 1e-8)
+}, logical(1)))
+
+# part (b): the eigenvector (u, v) built from an eigenvector v of A22
+lambda <- eigen(A22)$values[1]
+v <- eigen(A22)$vectors[, 1]
+u <- -solve(A11 - lambda * diag(3), A12 %*% v)
+max(Mod(A %*% c(u, v) - lambda * c(u, v))) # (almost) zero
+```
+
+
 ## Exercise 24
 
 Show that for two $n-vectors$ $u$ and $v$, $det(I +uv′) = 1+u′v$.
@@ -753,7 +1250,7 @@ where $v$ is a non-zero $n$-vector? What is the geometric interpretation of $H$?
 
 Since $v \neq 0$, we have $v'v > 0$, so $H$ is well defined.
 
-We are interested in the eigenvalues of $H$ with eigenvector $v$ and with any other eigenvector $w$ such that $\langle v,w \rangle = 0$ (i.e. any other eigenvector perpedenticular to $v$).
+We are interested in the eigenvalues of $H$ with eigenvector $v$ and with any other eigenvector $w$ such that $\langle v,w \rangle = 0$ (i.e. any other eigenvector perpendicular to $v$).
 
 For eigenvector $v$ we get
 
@@ -811,19 +1308,41 @@ Compute all its roots by forming the companion matrix and determining its eigenv
 We start by writing a proof by induction. We want to show that for the companion matrix $C$ of $p(z) = \gamma_0 + \gamma_1 z + \dots + \gamma_{n-1}z^{n-1} + z^n$ we have $\det(C - zI) = (-1)^n\, p(z)$.
 
 Consider $n=1$. Here $C = [-\gamma_0]$ and $p(z) = \gamma_0 + z$. Then
+
 $$
-\det(C - zI) = -\gamma_0 - z
+\begin{aligned}
+\det(C - zI) &= -\gamma_0 - z \\
+             &= (-1)^1(\gamma_0 + z) \\
+             &= (-1)^1 p(z)
+\end{aligned}
 $$
 
-Let $n \ge 2$ and assume the claim holds for a companion matrix of size $n-1$.
+Let $n \ge 2$ and assume the claim holds for a companion matrix of size $n-1$. Define
+$$
+q(z) = \gamma_1 + \gamma_2 z + \dots + \gamma_{n-1}z^{n-2} + z^{n-1}
+$$
 
-The matrix $C - zI \in \mathbb{R}^{n \times n}$ has $-z$ on the diagonal, except the last entry, which is $-\gamma_{n-1}-z$. The matrix also holds $1$ on the subdiagonal (elements with indices $i,\ j = i-1$). Moreover, the last column is $(-\gamma_0, -\gamma_1, \dots, -\gamma_{n-2}, -\gamma_{n-1}-z)^t$. Its first row is $(-z, 0, \dots, 0, -\gamma_0)$, so only two entries are non-zero. Expanding along the first row gives
+so that $p(z) = \gamma_0 + z\,q(z)$.
+
+The matrix $C - zI_n$ is
+
+$$
+C - zI_n = \begin{pmatrix}
+-z & 0 & \cdots & 0 & -\gamma_0 \\
+1 & -z & \cdots & 0 & -\gamma_1 \\
+0 & 1 & \ddots & \vdots & \vdots \\
+\vdots & & \ddots & -z & -\gamma_{n-2} \\
+0 & \cdots & 0 & 1 & -\gamma_{n-1} - z
+\end{pmatrix}
+$$
+
+This matrix has $-z$ on the diagonal, except the last entry, which is $-\gamma_{n-1}-z$. The matrix also holds $1$ on the subdiagonal (elements with indices $i,\ j = i-1$). Moreover, the last column is $(-\gamma_0, -\gamma_1, \dots, -\gamma_{n-2}, -\gamma_{n-1}-z)^t$. Its first row is $(-z, 0, \dots, 0, -\gamma_0)$, so only two entries are non-zero. Expanding along the first row gives
 $$
 \det(C - zI) = (-z)\,\det M_{11} + (-1)^{1+n}(-\gamma_0)\,\det M_{1n},
 $$
 where $M_{ij}$ is the minor obtained by deleting row $i$ and column $j$.
 
-$M_{11}$ has the same structure as $C - zI \in \mathbb{R}^{(n-1) \times (n-1)}$ - $-z$ on the diagonal, $1$ on the subdiagonal and last column $(-\gamma_1, \dots, -\gamma_{n-2}, -\gamma_{n-1}-z)^t$. Hence, by the induction hypothesis, $\det M_{11} = (-1)^{n-1} q(z)$.
+$M_{11}$ is essentially $C_q - zI_{n-1}$, where $C_q$ is the $(n-1) \times (n-1)$ companion matrix of $q$. Hence, by the induction hypothesis, $\det M_{11} = (-1)^{n-1} q(z)$.
 
 $M_{1n}$ has $1$'s on its diagonal, $-z$ on the superdiagonal (elements with indices $i,\ j = i+1$) and zeros below the diagonal. It is upper triangular, so $\det M_{1n} = 1$.
 
@@ -912,3 +1431,39 @@ vec_A <- vec(A)
 vec_A
 ```
 
+
+## Exercise 30
+
+For symmetric matrices, the elements above the main diagonal are
+redundant. The `vech` operator extracts the non-supradiagonal elements
+of an $n\times n$ matrix $A$ in column order:
+
+$$
+\operatorname{vech}(A)
+=(a_{11},\ldots,a_{n1},a_{22},\ldots,a_{n2},\ldots,a_{nn})^\top.
+$$
+
+Implement `vech`.
+
+`lower.tri(A, diag = TRUE)` selects the lower-triangular entries,
+including the diagonal. R extracts them in column-major order, which is
+exactly the ordering we need.
+
+```{r}
+vech <- function(A) {
+  stopifnot(is.matrix(A), nrow(A) == ncol(A)) # vech is defined for square matrices
+  A[lower.tri(A, diag = TRUE)]
+}
+
+A <- matrix(c(1, 2, 3,
+              2, 4, 5,
+              3, 5, 6), nrow = 3)
+vech(A)
+
+length(vech(A)) == 3 * (3 + 1) / 2 # n(n + 1)/2 elements
+vech(matrix(1:9, nrow = 3)) # a non-symmetric matrix works as well
+```
+
+This works for any square matrix (a matrix which is not square gives an
+error). For symmetric matrices, it extracts each distinct entry once,
+and the result has $n(n+1)/2$ elements.
